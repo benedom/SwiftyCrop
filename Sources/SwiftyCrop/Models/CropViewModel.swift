@@ -19,7 +19,8 @@ class CropViewModel: ObservableObject {
     private let minAspectRatio: CGFloat // The minimum allowed aspect ratio when resizing a rectangle mask.
     private let maxAspectRatio: CGFloat // The maximum allowed aspect ratio when resizing a rectangle mask.
     
-    @Published var imageSizeInView: CGSize = .zero // The size of the image as displayed in the view.
+    @Published var imageSizeInView: CGSize = .zero // The size of the image as displayed in the view, before `scale` is applied.
+    private(set) var containerSize: CGSize = .zero // The size of the area the image and the mask are laid out in.
     @Published var maskSize: CGSize = .zero // The size of the mask used for cropping. This is updated based on the mask shape and available space.
     @Published var scale: CGFloat = 1.0 // The current scale factor of the image.
     @Published var lastScale: CGFloat = 1.0 // The previous scale factor of the image.
@@ -68,14 +69,56 @@ class CropViewModel: ObservableObject {
     }
     
     /**
-     Updates the mask dimensions based on the size of the image in the view.
-     - Parameter imageSizeInView: The size of the image as displayed in the view.
+     Lays out the image and the mask in the crop area. Called on first layout and whenever the crop area changes size,
+     e.g. when the device is rotated, a window is resized or a foldable device is folded or unfolded.
+     The mask is limited by the crop area, not by the displayed image: an image that is very wide or very tall
+     is scaled up until it covers the mask. The part of the image that was inside the mask stays inside the mask.
+     - Parameters:
+       - containerSize: The size of the area the image and the mask are laid out in.
+       - imageSize: The size of the image to crop.
      */
-    func updateMaskDimensions(for imageSizeInView: CGSize) {
-        self.imageSizeInView = imageSizeInView
-        updateMaskSize(for: imageSizeInView)
+    func updateLayout(containerSize: CGSize, imageSize: CGSize) {
+        guard containerSize.width > 0, containerSize.height > 0,
+              imageSize.width > 0, imageSize.height > 0,
+              containerSize != self.containerSize else { return }
+
+        // The part of the image inside the mask, relative to the displayed image:
+        // its center as a fraction of the image size from the image's center, and its width as a fraction of the image width.
+        var visibleRegion: (center: CGPoint, width: CGFloat)?
+        if imageSizeInView.width > 0, imageSizeInView.height > 0, maskSize.width > 0, scale > 0 {
+            let displayedSize = CGSize(width: imageSizeInView.width * scale, height: imageSizeInView.height * scale)
+            visibleRegion = (
+                center: CGPoint(x: -offset.width / displayedSize.width, y: -offset.height / displayedSize.height),
+                width: maskSize.width / displayedSize.width
+            )
+        }
+
+        self.containerSize = containerSize
+        let fitFactor = min(containerSize.width / imageSize.width, containerSize.height / imageSize.height)
+        imageSizeInView = CGSize(width: imageSize.width * fitFactor, height: imageSize.height * fitFactor)
+        updateMaskSize(for: containerSize)
         lastMaskHeight = maskSize.height
         lastMaskWidth = maskSize.width
+
+        let maxScaleValues = calculateMagnificationGestureMaxValues()
+        if let visibleRegion {
+            let newScale = maskSize.width / (visibleRegion.width * imageSizeInView.width)
+            scale = min(max(newScale, maxScaleValues.0), maxScaleValues.1)
+            offset = CGSize(
+                width: -visibleRegion.center.x * imageSizeInView.width * scale,
+                height: -visibleRegion.center.y * imageSizeInView.height * scale
+            )
+        } else {
+            scale = min(max(1, maxScaleValues.0), maxScaleValues.1)
+            offset = .zero
+        }
+        lastScale = scale
+        let maxOffsetPoint = calculateDragGestureMax()
+        offset = CGSize(
+            width: min(max(offset.width, -maxOffsetPoint.x), maxOffsetPoint.x),
+            height: min(max(offset.height, -maxOffsetPoint.y), maxOffsetPoint.y)
+        )
+        lastOffset = offset
     }
 
     /**
@@ -84,7 +127,7 @@ class CropViewModel: ObservableObject {
      */
     func resizeMaskByHeightDelta(_ delta: CGFloat) {
         let desired = lastMaskHeight + delta
-        let maxH = min(imageSizeInView.height, maskSize.width / minAspectRatio)
+        let maxH = min(containerSize.height, maskSize.width / minAspectRatio)
         let minH = max(50, maskSize.width / maxAspectRatio)
         let clamped = min(max(desired, minH), maxH)
         maskSize = CGSize(width: maskSize.width, height: clamped)
@@ -98,7 +141,7 @@ class CropViewModel: ObservableObject {
      */
     func resizeMaskByWidthDelta(_ delta: CGFloat) {
         let desired = lastMaskWidth + delta
-        let maxW = min(imageSizeInView.width, maskSize.height * maxAspectRatio)
+        let maxW = min(containerSize.width, maskSize.height * maxAspectRatio)
         let minW = max(50, maskSize.height * minAspectRatio)
         let clamped = min(max(desired, minW), maxW)
         maskSize = CGSize(width: clamped, height: maskSize.height)
@@ -131,11 +174,13 @@ class CropViewModel: ObservableObject {
     
     /**
      Calculates the minimum and maximum allowed scale values for image magnification.
+     The minimum scale makes the image cover the mask. An image that has to be scaled up for that
+     (very wide or very tall images) can still be magnified `maxMagnificationScale` times from there.
      - Returns: A tuple containing the minimum and maximum scale values.
      */
     func calculateMagnificationGestureMaxValues() -> (CGFloat, CGFloat) {
         let minScale = max(maskSize.width / imageSizeInView.width, maskSize.height / imageSizeInView.height)
-        return (minScale, maxMagnificationScale)
+        return (minScale, maxMagnificationScale * max(1, minScale))
     }
     
     /**
@@ -258,13 +303,22 @@ class CropViewModel: ObservableObject {
      - Returns: A CGRect representing the area to crop from the original image.
      */
     private func calculateCropRect(_ orientedImage: PlatformImage) -> CGRect {
+        calculateCropRect(imageSize: orientedImage.size)
+    }
+
+    /**
+     Calculates the rectangle to use for cropping an image of the given size based on the current mask size, scale, and offset.
+     - Parameter imageSize: The size of the correctly oriented image, in points.
+     - Returns: A CGRect representing the area to crop from the original image.
+     */
+    func calculateCropRect(imageSize: CGSize) -> CGRect {
         let factor = min(
-            (orientedImage.size.width / imageSizeInView.width),
-            (orientedImage.size.height / imageSizeInView.height)
+            (imageSize.width / imageSizeInView.width),
+            (imageSize.height / imageSizeInView.height)
         )
         let centerInOriginalImage = CGPoint(
-            x: orientedImage.size.width / 2,
-            y: orientedImage.size.height / 2
+            x: imageSize.width / 2,
+            y: imageSize.height / 2
         )
         
         let cropSizeInOriginalImage = CGSize(

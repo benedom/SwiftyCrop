@@ -8,7 +8,6 @@ struct CropView: View {
   @StateObject private var viewModel: CropViewModel
 
   @State private var isCropping: Bool = false
-  @State private var containerSize: CGSize = .zero
   @State private var activeDragStart: CGPoint? = nil
   @State private var activeHandleEdge: HandleEdge? = nil
 
@@ -150,23 +149,14 @@ struct CropView: View {
   private var cropImageView: some View {
     ZStack {
       PlatformImageView(image: image)
+        .frame(width: viewModel.imageSizeInView.width, height: viewModel.imageSizeInView.height)
         .rotationEffect(viewModel.angle)
         .scaleEffect(viewModel.scale)
         .offset(viewModel.offset)
         .opacity(0.5)
-        .overlay(
-          GeometryReader { geometry in
-            Color.clear
-              .onAppear {
-                viewModel.updateMaskDimensions(for: geometry.size)
-              }
-              .onSizeChange { newSize in
-                viewModel.updateMaskDimensions(for: newSize)
-              }
-          }
-        )
 
       PlatformImageView(image: image)
+        .frame(width: viewModel.imageSizeInView.width, height: viewModel.imageSizeInView.height)
         .rotationEffect(viewModel.angle)
         .scaleEffect(viewModel.scale)
         .offset(viewModel.offset)
@@ -179,14 +169,14 @@ struct CropView: View {
         maskHandlesOverlay
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(
-      GeometryReader { geo in
-        Color.clear
-          .onAppear { containerSize = geo.size }
-          .onSizeChange { newSize in containerSize = newSize }
-      }
-    )
+    // A zero minimum size lets the crop area shrink to the space it is given. Otherwise it could not get
+    // smaller than the image and mask laid out for the previous size, e.g. after rotating the device.
+    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+    .onGeometryChange(for: CGSize.self) { proxy in
+      proxy.size
+    } action: { newSize in
+      viewModel.updateLayout(containerSize: newSize, imageSize: image.size)
+    }
     .simultaneousGesture(magnificationGesture)
     .simultaneousGesture(dragGesture)
     .simultaneousGesture(configuration.rotateImage ? rotationGesture : nil)
@@ -365,8 +355,8 @@ struct CropView: View {
     guard maskShape == .rectangle && configuration.allowAspectRatioResizing else {
       return nil
     }
-    let centerX = containerSize.width / 2
-    let centerY = containerSize.height / 2
+    let centerX = viewModel.containerSize.width / 2
+    let centerY = viewModel.containerSize.height / 2
     let halfW = viewModel.maskSize.width / 2
     let halfH = viewModel.maskSize.height / 2
 
