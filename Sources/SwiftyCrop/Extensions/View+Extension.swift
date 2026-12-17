@@ -1,10 +1,5 @@
 import SwiftUI
 
-struct SizePreferenceKey: PreferenceKey {
-  static let defaultValue: CGSize = .zero
-  static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
-}
-
 #if os(iOS)
 @available(iOS 26, *)
 struct ScrollOffsetToolbarTriggerModifier: ViewModifier {
@@ -59,6 +54,31 @@ extension View {
     }
   }
 
+  /// Calls `perform` with the new value whenever `value` changes, on all supported OS versions.
+  @ViewBuilder
+  func onValueChange<V: Equatable>(of value: V, perform: @escaping (V) -> Void) -> some View {
+    if #available(iOS 17, macOS 14, visionOS 1.0, *) {
+      self.onChange(of: value) { _, newValue in perform(newValue) }
+    } else {
+      self.onChange(of: value) { newValue in perform(newValue) }
+    }
+  }
+
+  /// Calls `perform` when a `@GestureState` flag that is set while a gesture is active returns to `false`.
+  /// That happens both when the gesture ends and when the system cancels it, which does not call `onEnded`.
+  @ViewBuilder
+  func onGestureStateReset(_ isActive: Bool, perform: @escaping () -> Void) -> some View {
+    if #available(iOS 17, macOS 14, visionOS 1.0, *) {
+      self.onChange(of: isActive) { _, isActive in
+        if !isActive { perform() }
+      }
+    } else {
+      self.onChange(of: isActive) { isActive in
+        if !isActive { perform() }
+      }
+    }
+  }
+
   // Scroll offset toolbar trigger extension. Only applies to iOS 26+
   @ViewBuilder
   func scrollOffsetToolbarTrigger() -> some View {
@@ -70,22 +90,6 @@ extension View {
       #endif
     } else {
       self
-    }
-  }
-
-  /// Calls `perform` whenever this view's size changes (including after first layout).
-  /// Uses `PreferenceKey` so it's compatible with all supported OS versions.
-  @ViewBuilder
-  func onSizeChange(_ perform: @escaping (CGSize) -> Void) -> some View {
-    if #available(iOS 26, visionOS 26.0, macOS 26.0, *) {
-      self
-    } else {
-      background(
-        GeometryReader { geo in
-          Color.clear.preference(key: SizePreferenceKey.self, value: geo.size)
-        }
-      )
-      .onPreferenceChange(SizePreferenceKey.self, perform: perform)
     }
   }
 }

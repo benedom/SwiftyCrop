@@ -17,7 +17,7 @@ final class CropGeometryTests: XCTestCase {
     let viewModel = Self.makeViewModel()
 
     // The crop view lays the image out and measures the result, so the view size is in points.
-    viewModel.updateMaskDimensions(for: image.size)
+    viewModel.updateLayout(containerSize: image.size, imageSize: image.size)
 
     let cropped = try XCTUnwrap(viewModel.cropToSquare(image))
     let bitmap = try XCTUnwrap(Self.cgImage(of: cropped))
@@ -37,7 +37,7 @@ final class CropGeometryTests: XCTestCase {
   func testCropResolutionMatchesTheSelectedAreaInPixels() throws {
     let image = try XCTUnwrap(Self.makeSplitImage(pixelsWide: 800, pixelsHigh: 600, dpi: 144))
     let viewModel = Self.makeViewModel()
-    viewModel.updateMaskDimensions(for: image.size)
+    viewModel.updateLayout(containerSize: image.size, imageSize: image.size)
 
     let cropped = try XCTUnwrap(viewModel.cropToSquare(image))
     let bitmap = try XCTUnwrap(Self.cgImage(of: cropped))
@@ -53,7 +53,7 @@ final class CropGeometryTests: XCTestCase {
   func testDraggingTheImageMovesTheCropByTheSameAmount() throws {
     let image = try XCTUnwrap(Self.makeSplitImage(pixelsWide: 800, pixelsHigh: 600, dpi: 144))
     let viewModel = Self.makeViewModel()
-    viewModel.updateMaskDimensions(for: image.size)
+    viewModel.updateLayout(containerSize: image.size, imageSize: image.size)
 
     // Drag the image 70 points to the left, which is the maximum the mask allows here.
     XCTAssertEqual(viewModel.calculateDragGestureMax().x, 70, accuracy: 0.001)
@@ -70,7 +70,7 @@ final class CropGeometryTests: XCTestCase {
   func testCircularCropIsCentredToo() throws {
     let image = try XCTUnwrap(Self.makeSplitImage(pixelsWide: 800, pixelsHigh: 600, dpi: 144))
     let viewModel = Self.makeViewModel()
-    viewModel.updateMaskDimensions(for: image.size)
+    viewModel.updateLayout(containerSize: image.size, imageSize: image.size)
 
     let cropped = try XCTUnwrap(viewModel.cropToCircle(image))
     let bitmap = try XCTUnwrap(Self.cgImage(of: cropped))
@@ -78,6 +78,21 @@ final class CropGeometryTests: XCTestCase {
     // The circle path renders in point space rather than cropping the bitmap, so it was never
     // affected by the point/pixel mismatch. This pins that down.
     XCTAssertEqual(Self.seamRelativeX(of: bitmap), 0.5, accuracy: 0.02)
+  }
+
+  func testVeryWideImageIsCroppedToItsFullHeight() throws {
+    // 2000x500 pixels: in a 390pt wide crop area the image is displayed less than 100pt high,
+    // so it is scaled up to cover the mask, and the crop is a square of the full image height.
+    let image = try XCTUnwrap(Self.makeSplitImage(pixelsWide: 2000, pixelsHigh: 500, dpi: 72))
+    let viewModel = Self.makeViewModel()
+    viewModel.updateLayout(containerSize: CGSize(width: 390, height: 600), imageSize: image.size)
+
+    let cropped = try XCTUnwrap(viewModel.cropToSquare(image))
+    let bitmap = try XCTUnwrap(Self.cgImage(of: cropped))
+
+    XCTAssertEqual(bitmap.width, 500, accuracy: 1)
+    XCTAssertEqual(bitmap.height, 500, accuracy: 1)
+    XCTAssertEqual(Self.seamRelativeX(of: bitmap), 0.5, accuracy: 0.01)
   }
 
   // MARK: - Helpers

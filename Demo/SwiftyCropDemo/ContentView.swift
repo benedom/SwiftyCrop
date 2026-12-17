@@ -330,8 +330,8 @@ struct ContentView: View {
   
   // Example function for downloading an image
   private func downloadExampleImage() async -> PlatformImage? {
-    let portraitUrlString = "https://loremflickr.com/1000/1200"
-    let landscapeUrlString = "https://loremflickr.com/2000/1000"
+    let portraitUrlString = "https://picsum.photos/1000/1200"
+    let landscapeUrlString = "https://picsum.photos/2000/1000"
     let urlString = Int.random(in: 0...1) == 0 ? portraitUrlString : landscapeUrlString
     guard let url = URL(string: urlString) else { return nil }
 
