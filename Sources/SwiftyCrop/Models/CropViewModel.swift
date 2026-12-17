@@ -21,6 +21,7 @@ class CropViewModel: ObservableObject {
     
     @Published var imageSizeInView: CGSize = .zero // The size of the image as displayed in the view, before `scale` is applied.
     private(set) var containerSize: CGSize = .zero // The size of the area the image and the mask are laid out in.
+    private var imageSize: CGSize = .zero // The size of the image that was laid out last.
     @Published var maskSize: CGSize = .zero // The size of the mask used for cropping. This is updated based on the mask shape and available space.
     @Published var scale: CGFloat = 1.0 // The current scale factor of the image.
     @Published var lastScale: CGFloat = 1.0 // The previous scale factor of the image.
@@ -69,10 +70,12 @@ class CropViewModel: ObservableObject {
     }
     
     /**
-     Lays out the image and the mask in the crop area. Called on first layout and whenever the crop area changes size,
-     e.g. when the device is rotated, a window is resized or a foldable device is folded or unfolded.
+     Lays out the image and the mask in the crop area. Called on first layout, whenever the crop area changes size,
+     e.g. when the device is rotated, a window is resized or a foldable device is folded or unfolded,
+     and when the image to crop changes size.
      The mask is limited by the crop area, not by the displayed image: an image that is very wide or very tall
-     is scaled up until it covers the mask. The part of the image that was inside the mask stays inside the mask.
+     is scaled up until it covers the mask. When only the crop area changes, the part of the image that was inside
+     the mask stays inside the mask. A new image starts out centered and unzoomed.
      - Parameters:
        - containerSize: The size of the area the image and the mask are laid out in.
        - imageSize: The size of the image to crop.
@@ -80,12 +83,13 @@ class CropViewModel: ObservableObject {
     func updateLayout(containerSize: CGSize, imageSize: CGSize) {
         guard containerSize.width > 0, containerSize.height > 0,
               imageSize.width > 0, imageSize.height > 0,
-              containerSize != self.containerSize else { return }
+              containerSize != self.containerSize || imageSize != self.imageSize else { return }
 
         // The part of the image inside the mask, relative to the displayed image:
         // its center as a fraction of the image size from the image's center, and its width as a fraction of the image width.
+        // Only kept for the same image: for a new one, the previous selection means nothing.
         var visibleRegion: (center: CGPoint, width: CGFloat)?
-        if imageSizeInView.width > 0, imageSizeInView.height > 0, maskSize.width > 0, scale > 0 {
+        if imageSize == self.imageSize, imageSizeInView.width > 0, imageSizeInView.height > 0, maskSize.width > 0, scale > 0 {
             let displayedSize = CGSize(width: imageSizeInView.width * scale, height: imageSizeInView.height * scale)
             visibleRegion = (
                 center: CGPoint(x: -offset.width / displayedSize.width, y: -offset.height / displayedSize.height),
@@ -94,6 +98,7 @@ class CropViewModel: ObservableObject {
         }
 
         self.containerSize = containerSize
+        self.imageSize = imageSize
         let fitFactor = min(containerSize.width / imageSize.width, containerSize.height / imageSize.height)
         imageSizeInView = CGSize(width: imageSize.width * fitFactor, height: imageSize.height * fitFactor)
         updateMaskSize(for: containerSize)

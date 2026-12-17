@@ -54,6 +54,16 @@ extension View {
     }
   }
 
+  /// Calls `perform` with the new value whenever `value` changes, on all supported OS versions.
+  @ViewBuilder
+  func onValueChange<V: Equatable>(of value: V, perform: @escaping (V) -> Void) -> some View {
+    if #available(iOS 17, macOS 14, visionOS 1.0, *) {
+      self.onChange(of: value) { _, newValue in perform(newValue) }
+    } else {
+      self.onChange(of: value) { newValue in perform(newValue) }
+    }
+  }
+
   /// Calls `perform` when a `@GestureState` flag that is set while a gesture is active returns to `false`.
   /// That happens both when the gesture ends and when the system cancels it, which does not call `onEnded`.
   @ViewBuilder

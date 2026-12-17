@@ -350,6 +350,8 @@ Thanks to [@ezathashim](https://github.com/ezathashim) for adding the zoom slide
 
 Thanks to [@jacklieblich](https://github.com/jacklieblich) for restoring the configured crop view background and for making the progress layer hideable and delayable ⏳
 
+Another thanks to [@puyanlin](https://github.com/puyanlin) for making the crop area adapt to rotation, window resizing and foldables, and for supporting very wide and very tall images 📐
+
 ## 📃 License
 
 `SwiftyCrop` is available under the MIT license. See the [LICENSE](https://github.com/benedom/SwiftyCrop/blob/master/LICENSE.md) file for more info.

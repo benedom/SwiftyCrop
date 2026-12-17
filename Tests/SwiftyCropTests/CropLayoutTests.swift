@@ -115,6 +115,27 @@ final class CropLayoutTests: XCTestCase {
     XCTAssertEqual(viewModel.containerSize, containerSize)
   }
 
+  func testANewImageInTheSameCropAreaIsLaidOutAgain() {
+    let viewModel = Self.makeViewModel()
+    let containerSize = CGSize(width: 390, height: 600)
+    viewModel.updateLayout(containerSize: containerSize, imageSize: CGSize(width: 3000, height: 4000))
+    viewModel.scale = 2
+    viewModel.offset = CGSize(width: 50, height: 50)
+
+    // The host swaps in a very wide image while the crop area keeps its size.
+    let newImageSize = CGSize(width: 4000, height: 1000)
+    viewModel.updateLayout(containerSize: containerSize, imageSize: newImageSize)
+
+    XCTAssertEqual(viewModel.imageSizeInView.width, 390, accuracy: 0.001)
+    XCTAssertEqual(viewModel.imageSizeInView.height, 97.5, accuracy: 0.001)
+    // The new image starts out centered, scaled up just enough to cover the mask.
+    XCTAssertEqual(viewModel.scale, viewModel.calculateMagnificationGestureMaxValues().0, accuracy: 0.001)
+    XCTAssertEqual(viewModel.offset, .zero)
+    XCTAssertEqual(viewModel.lastScale, viewModel.scale)
+    XCTAssertEqual(viewModel.lastOffset, viewModel.offset)
+    Self.assertEqual(viewModel.calculateCropRect(imageSize: newImageSize), CGRect(x: 1500, y: 0, width: 1000, height: 1000))
+  }
+
   func testRectangleMaskKeepsItsResizedAspectRatioWhenTheCropAreaChanges() {
     let viewModel = Self.makeViewModel(maskShape: .rectangle, rectAspectRatio: 4 / 3)
     let imageSize = CGSize(width: 1200, height: 900)

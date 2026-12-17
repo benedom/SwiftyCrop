@@ -182,6 +182,10 @@ struct CropView: View {
     } action: { newSize in
       viewModel.updateLayout(containerSize: newSize, imageSize: image.size)
     }
+    // The image can change while the crop area keeps its size, e.g. when the host swaps `imageToCrop`.
+    .onValueChange(of: image.size) { newImageSize in
+      viewModel.updateLayout(containerSize: viewModel.containerSize, imageSize: newImageSize)
+    }
     .simultaneousGesture(magnificationGesture)
     .simultaneousGesture(dragGesture)
     .simultaneousGesture(configuration.rotateImage ? rotationGesture : nil)
