@@ -10,6 +10,10 @@ struct CropView: View {
   @State private var isCropping: Bool = false
   @State private var activeDragStart: CGPoint? = nil
   @State private var activeHandleEdge: HandleEdge? = nil
+  // Reset when a gesture ends and also when the system cancels it, which does not call `onEnded`.
+  // Used to finish a cancelled gesture, so the next one does not start from a stale offset, scale or mask size.
+  @GestureState private var isDragging = false
+  @GestureState private var isMagnifying = false
 
   private let image: PlatformImage
   private let maskShape: MaskShape
@@ -72,6 +76,9 @@ struct CropView: View {
   // MARK: - Gestures
   private var magnificationGesture: some Gesture {
     MagnificationGesture()
+      .updating($isMagnifying) { _, isMagnifying, _ in
+        isMagnifying = true
+      }
       .onChanged { value in
         let sensitivity: CGFloat = 0.1 * configuration.zoomSensitivity
         let scaledValue = (value.magnitude - 1) * sensitivity + 1
@@ -82,13 +89,15 @@ struct CropView: View {
         updateOffset()
       }
       .onEnded { _ in
-        viewModel.lastScale = viewModel.scale
-        viewModel.lastOffset = viewModel.offset
+        finishMagnification()
       }
   }
   
   private var dragGesture: some Gesture {
     DragGesture()
+      .updating($isDragging) { _, isDragging, _ in
+        isDragging = true
+      }
       .onChanged { value in
         // Determine edge once per gesture, at first touch-down.
         if activeDragStart != value.startLocation {
@@ -127,11 +136,7 @@ struct CropView: View {
         viewModel.offset = CGSize(width: newX, height: newY)
       }
       .onEnded { _ in
-        activeDragStart = nil
-        activeHandleEdge = nil
-        viewModel.lastOffset = viewModel.offset
-        viewModel.lastMaskHeight = viewModel.maskSize.height
-        viewModel.lastMaskWidth = viewModel.maskSize.width
+        finishDrag()
       }
   }
   
@@ -180,6 +185,8 @@ struct CropView: View {
     .simultaneousGesture(magnificationGesture)
     .simultaneousGesture(dragGesture)
     .simultaneousGesture(configuration.rotateImage ? rotationGesture : nil)
+    .onGestureStateReset(isMagnifying, perform: finishMagnification)
+    .onGestureStateReset(isDragging, perform: finishDrag)
   }
 
   /// Slider to zoom the image without a pinch gesture, for input devices that cannot perform one
@@ -377,6 +384,19 @@ struct CropView: View {
       return .right
     }
     return nil
+  }
+
+  private func finishMagnification() {
+    viewModel.lastScale = viewModel.scale
+    viewModel.lastOffset = viewModel.offset
+  }
+
+  private func finishDrag() {
+    activeDragStart = nil
+    activeHandleEdge = nil
+    viewModel.lastOffset = viewModel.offset
+    viewModel.lastMaskHeight = viewModel.maskSize.height
+    viewModel.lastMaskWidth = viewModel.maskSize.width
   }
 
   private func updateOffset() {

@@ -54,6 +54,21 @@ extension View {
     }
   }
 
+  /// Calls `perform` when a `@GestureState` flag that is set while a gesture is active returns to `false`.
+  /// That happens both when the gesture ends and when the system cancels it, which does not call `onEnded`.
+  @ViewBuilder
+  func onGestureStateReset(_ isActive: Bool, perform: @escaping () -> Void) -> some View {
+    if #available(iOS 17, macOS 14, visionOS 1.0, *) {
+      self.onChange(of: isActive) { _, isActive in
+        if !isActive { perform() }
+      }
+    } else {
+      self.onChange(of: isActive) { isActive in
+        if !isActive { perform() }
+      }
+    }
+  }
+
   // Scroll offset toolbar trigger extension. Only applies to iOS 26+
   @ViewBuilder
   func scrollOffsetToolbarTrigger() -> some View {
